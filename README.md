@@ -17,7 +17,7 @@ event log, no IP addresses stored.
 | Channel | What is counted |
 |---|---|
 | **UCP** | `/.well-known/ucp`, UCP catalog, checkout and order calls, `continue_url` opens |
-| **MCP** | Calls to the store MCP endpoint `/mcp`, by JSON-RPC method and tool |
+| **MCP** | Calls to the store MCP endpoint `/mcp` (or `/ucp/mcp`, used by `qoliber/ucp-mcp`), by JSON-RPC method and tool |
 | **WebMCP** | Tool calls from an agent in the shopper's browser ([`angeo/module-webmcp`](https://github.com/angeo-dev/module-webmcp) 1.0.1+ tags them by tool) |
 | **Web pages** | Storefront pages fetched by known AI crawlers and agents |
 | **Orders** | Orders whose cart an agent built: UCP checkout, MCP cart or WebMCP add to cart — with revenue |
@@ -57,9 +57,6 @@ signer. The signature itself is not verified here; do that at your CDN.
 *Reports → Marketing → AI Agent Activity*
 
 - Period: last 7 / 30 / 90 days or a custom range; one store view or all
-- Summary: agent calls, distinct agents, agent-built orders and revenue,
-  error rate, spoofed bot calls — each with the change versus the previous
-  period
 - **Findings**: plain-language checks with a level (critical, warning,
   note, good), for example
   - fake bots (user agent outside the vendor IP ranges)
@@ -192,6 +189,10 @@ INSERT. The report never scans the event log.
   [`module-mcp-checkout`](https://github.com/angeo-dev/module-mcp-checkout)
   and [`module-webmcp`](https://github.com/angeo-dev/module-webmcp) it also
   attributes orders and shows the UCP funnel.
+- Works with other UCP and MCP modules too. With
+  [`qoliber/ai-readiness-suite`](https://github.com/qoliber/ai-readiness-suite)
+  it counts `/.well-known/ucp`, the UCP catalog calls (`/ucp/catalog/*`) and
+  MCP calls on `/ucp/mcp`.
 
 ## Requirements
 

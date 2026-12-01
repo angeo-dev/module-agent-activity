@@ -16,7 +16,8 @@ namespace Angeo\AgentActivity\Model;
  * itself (clientInfo name and version, protocol version); otherwise null.
  * Channels:
  *  - ucp      UCP profile, catalog and checkout REST calls, continue_url
- *  - mcp      JSON-RPC calls to the store's MCP endpoint (/mcp)
+ *  - mcp      JSON-RPC calls to the store's MCP endpoint (/mcp, or
+ *             /ucp/mcp as served by qoliber/ucp-mcp)
  *  - webmcp   WebMCP tool calls from a shopper's browser
  *  - crawler  storefront pages fetched by a known AI crawler or agent
  */
@@ -33,12 +34,19 @@ class RequestClassifier
     private const MAX_PATH = 255;
 
     /**
+     * Paths of store MCP endpoints: angeo/module-mcp-server answers on /mcp,
+     * qoliber/ucp-mcp on /ucp/mcp. Compared in lower case, as both routers
+     * match them.
+     */
+    private const MCP_PATHS = ['/mcp', '/ucp/mcp'];
+
+    /**
      * @param string $method HTTP method
      * @param string $path URL path without query string or store code
      * @param string $toolHeader X-Angeo-Agent-Tool header (WebMCP)
      * @param bool $knownAiAgent the request comes from a known AI crawler or agent
      * @param bool $actingAgent that agent acts for a person (may POST forms)
-     * @param string $body request body, read only for /mcp
+     * @param string $body request body, read only for MCP endpoints
      * @param string $fullActionName Magento route, e.g. "catalog_product_view" (crawler page type)
      * @param string $mcpMethodHeader Mcp-Method header (MCP 2026-07-28), used when the body has no method
      * @param string $mcpNameHeader Mcp-Name header (MCP 2026-07-28), used when the body has no tool name
@@ -82,7 +90,7 @@ class RequestClassifier
         if (str_starts_with($path, '/ucp/checkout/continue/')) {
             return self::row(self::CHANNEL_UCP, 'checkout.continue');
         }
-        if ($path === '/mcp' && $method === 'POST') {
+        if ($method === 'POST' && in_array(strtolower($path), self::MCP_PATHS, true)) {
             $mcp = $this->mcpRequest($body, $mcpMethodHeader, $mcpNameHeader);
             $row = self::row(self::CHANNEL_MCP, $mcp['operation']);
             $row['mcp'] = [

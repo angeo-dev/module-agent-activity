@@ -4,7 +4,26 @@ All notable changes to `angeo/module-agent-activity` are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.3.0] — 2026-11-08
+## [1.4.0] - 2026-12-01
+
+Works with other UCP and MCP modules, not only Angeo's.
+
+### Added
+
+- **MCP calls on `/ucp/mcp` are counted.** This is the endpoint of
+  `qoliber/ucp-mcp` (part of `qoliber/ai-readiness-suite`). Calls get the
+  same method, tool and client details as calls to `/mcp`, and show up in
+  the MCP funnel, the MCP clients table and the error findings. The path is
+  compared in lower case, as the MCP routers do.
+- Tests for the `qoliber/ucp` catalog paths (`/ucp/catalog/search`,
+  `lookup`, `product`). They were already counted as UCP catalog calls.
+
+### Fixed
+
+- README: the report "Summary" was listed twice.
+- CHANGELOG: 1.3.0 had the wrong date.
+
+## [1.3.0] - 2026-11-19
 
 ### Added
 

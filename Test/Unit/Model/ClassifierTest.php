@@ -53,6 +53,23 @@ class ClassifierTest extends TestCase
         self::assertNull($this->op('GET', '/mcp'));
     }
 
+    /**
+     * qoliber/ucp and qoliber/ucp-mcp: catalog on /ucp/catalog/*, MCP on /ucp/mcp.
+     */
+    public function testQoliberEndpoints(): void
+    {
+        $call = (string) json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'search_catalog']]);
+        self::assertSame('mcp:tools/call:search_catalog', $this->op('POST', '/ucp/mcp', '', false, false, $call));
+        self::assertSame('mcp:tools/list', $this->op('POST', '/ucp/mcp/', '', false, false, '{"method":"tools/list"}'));
+        self::assertSame('mcp:initialize', $this->op('POST', '/UCP/MCP', '', false, false, '{"method":"initialize"}'));
+        self::assertNull($this->op('GET', '/ucp/mcp'));
+        self::assertNull($this->op('POST', '/shop/mcp', '', false, false, '{"method":"tools/list"}'), 'only known MCP paths');
+
+        self::assertSame('ucp:catalog.search', $this->op('POST', '/ucp/catalog/search'));
+        self::assertSame('ucp:catalog.lookup', $this->op('POST', '/ucp/catalog/lookup'));
+        self::assertSame('ucp:catalog.product', $this->op('POST', '/ucp/catalog/product/'));
+    }
+
     public function testMcpClientInfo(): void
     {
         $c = new RequestClassifier();

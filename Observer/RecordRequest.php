@@ -99,7 +99,7 @@ class RecordRequest implements ObserverInterface
             && ($identity->category !== Catalog::CATEGORY_SEARCH_ENGINE || $this->config->logSearchEngines());
 
         $path = $this->requestPath($request);
-        $body = str_ends_with(rtrim($path, '/'), '/mcp')
+        $body = str_ends_with(strtolower(rtrim($path, '/')), '/mcp')
             ? substr((string) $request->getContent(), 0, self::MCP_BODY_LIMIT)
             : '';
 
