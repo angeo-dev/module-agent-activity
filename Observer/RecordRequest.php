@@ -13,6 +13,7 @@ use Angeo\AgentActivity\Model\Agent\Identity;
 use Angeo\AgentActivity\Model\AgentDetector;
 use Angeo\AgentActivity\Model\Config;
 use Angeo\AgentActivity\Model\EventRepository;
+use Angeo\AgentActivity\Model\McpClientMemory;
 use Angeo\AgentActivity\Model\PageCacheState;
 use Angeo\AgentActivity\Model\PageTypeResolver;
 use Angeo\AgentActivity\Model\RequestClassifier;
@@ -24,6 +25,7 @@ use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
 use Magento\Store\Model\StoreManagerInterface;
+use Laminas\Http\Header\HeaderInterface;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -34,8 +36,9 @@ use Psr\Log\LoggerInterface;
  * Never throws: logging must not break the response.
  *
  * The client address is read only to check a claimed bot against its
- * vendor's IP ranges; it is not stored. The checkout session is injected as
- * a proxy (di.xml), so it is started only for a WebMCP add to cart.
+ * vendor's IP ranges, and to link legacy MCP sessions (McpClientMemory);
+ * it is not stored. The checkout session is injected as a proxy (di.xml),
+ * so it is started only for a WebMCP add to cart.
  */
 class RecordRequest implements ObserverInterface
 {
@@ -54,7 +57,8 @@ class RecordRequest implements ObserverInterface
         private readonly Catalog $catalog,
         private readonly PageCacheState $pageCache,
         private readonly LoggerInterface $logger,
-        private readonly PageTypeResolver $pageTypes
+        private readonly PageTypeResolver $pageTypes,
+        private readonly McpClientMemory $mcpClients
     ) {
     }
 
@@ -118,8 +122,14 @@ class RecordRequest implements ObserverInterface
             return;
         }
         $identity = $this->mcpIdentity($identity, $event);
+        if ($event['channel'] === RequestClassifier::CHANNEL_MCP) {
+            [$identity, $event] = $this->linkMcpSession($identity, $event, $request, $response);
+        }
         if ($identity->source === Identity::SOURCE_UNKNOWN && $event['channel'] === RequestClassifier::CHANNEL_WEBMCP) {
             $identity = new Identity('browser', '', Catalog::CATEGORY_PLATFORM, Identity::SOURCE_BROWSER);
+        }
+        if ($this->config->isIgnored($identity->name)) {
+            return;
         }
 
         $verified = $this->config->verifyIp()
@@ -193,6 +203,77 @@ class RecordRequest implements ObserverInterface
             return $this->pageTypes->actionFor($path, (int) $this->storeManager->getStore()->getId());
         }
         return $action === '__' ? '' : $action;
+    }
+
+    /**
+     * Name an MCP call by the client that opened its session.
+     *
+     * "initialize" from a named client is remembered; a later call of the
+     * same session that names nobody gets that client (McpClientMemory).
+     *
+     * @param Identity $identity
+     * @param array<string, mixed> $event
+     * @param HttpRequest $request
+     * @param HttpResponse|null $response
+     * @return array{0: Identity, 1: array<string, mixed>}
+     */
+    private function linkMcpSession(
+        Identity $identity,
+        array $event,
+        HttpRequest $request,
+        ?HttpResponse $response
+    ): array {
+        $sessionId = (string) $request->getHeader('Mcp-Session-Id');
+        if ($sessionId === '' && $response !== null) {
+            $header = $response->getHeader('Mcp-Session-Id');
+            $sessionId = $header instanceof HeaderInterface ? (string) $header->getFieldValue() : '';
+        }
+        $key = $this->mcpClients->key(
+            $sessionId,
+            (string) $this->remoteAddress->getRemoteAddress(),
+            (string) $request->getHeader('User-Agent')
+        );
+        if ($key === null) {
+            return [$identity, $event];
+        }
+        $mcp = is_array($event['mcp'] ?? null) ? $event['mcp'] : [];
+
+        if ($event['operation'] === 'initialize') {
+            if ($identity->source !== Identity::SOURCE_UNKNOWN) {
+                $this->mcpClients->remember($key, [
+                    'name'           => $identity->name,
+                    'operator'       => $identity->operator,
+                    'category'       => $identity->category,
+                    'client'         => $mcp['client'] ?? null,
+                    'client_version' => $mcp['client_version'] ?? null,
+                    'protocol'       => $mcp['protocol'] ?? null,
+                ]);
+            }
+            return [$identity, $event];
+        }
+        if ($identity->source !== Identity::SOURCE_UNKNOWN || ($mcp['client'] ?? null) !== null) {
+            return [$identity, $event];
+        }
+        $known = $this->mcpClients->recall($key);
+        if ($known === null) {
+            return [$identity, $event];
+        }
+        $event['mcp'] = [
+            'client'         => $known['client'],
+            'client_version' => $known['client_version'],
+            'protocol'       => $mcp['protocol'] ?? $known['protocol'],
+        ];
+        return [
+            new Identity(
+                $known['name'],
+                $known['operator'],
+                $known['category'] !== '' ? $known['category'] : Catalog::CATEGORY_PLATFORM,
+                Identity::SOURCE_MCP_CLIENT,
+                null,
+                $identity->signed
+            ),
+            $event,
+        ];
     }
 
     /**

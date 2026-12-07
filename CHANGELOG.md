@@ -4,6 +4,53 @@ All notable changes to `angeo/module-agent-activity` are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-07
+
+Numbers you can trust when cron stops, and less noise from your own tools.
+Found on the demo store: cron stopped on 20 November, and the report showed
+zeros for 17 days while 38,925 events were logged.
+
+### Added
+
+- **"The report is out of date"** (critical finding, shown first). When the
+  daily totals are more than 2 hours old and newer events exist, the report,
+  the CLI and the exports say how many events are missing, since when, and
+  why: cron does not run, cron last ran at a given time, or cron runs but
+  the hourly update failed. The hourly job now records a heartbeat
+  (`Aggregator::markCronRun()`), so a manual Refresh no longer hides a
+  stopped cron.
+- **MCP calls after `initialize` are named.** Clients on MCP 2025-11-25 and
+  older send their name only with `initialize`; the calls that follow
+  showed as "unknown". The client is now kept for 30 minutes in the cache,
+  under an HMAC of the `Mcp-Session-Id` header, or of the client IP and
+  User-Agent when the server issues no session id
+  (`Model\McpClientMemory`). Nothing of it is stored in the database.
+- **Do Not Record These Agents** setting: your own test tools and monitors
+  (for example `claude-code`, `angeo-`) are not logged, and orders they
+  place are not counted. Prefix match, case-insensitive. New events only.
+- **"Bot IP check is off"** note when the check is switched off, instead of
+  the "IP lists are missing" warning.
+
+### Changed
+
+- The "IP lists are missing" warning now says whether cron runs: "has not
+  run yet" when cron is fine, "Magento cron does not run this module's
+  jobs" when it does not.
+- "Many crawler calls carry a query string" now gives the exact rules, two
+  per parameter (`/*?name=` and `/*&name=`; `/*?*name=` also matched longer
+  names), and points to angeo/module-robots-txt-aeo 4.3, which writes them
+  for every layered navigation attribute.
+- `Model\Insights` takes `Aggregator` and `Config`, and `Observer\RecordRequest`
+  takes `McpClientMemory`, as new last constructor arguments (not `@api`).
+
+### Fixed
+
+- `Config::MODULE_VERSION` said 1.1.0.
+- Report template: the escaped help texts are marked `@noEscape`, so the
+  Magento coding standard no longer reports them.
+- CI: `bitexpert/phpstan-magento` ^0.45. With current PHPStan, 0.43 found no
+  generated factories and the PHPStan job failed.
+
 ## [1.4.0] - 2026-12-01
 
 Works with other UCP and MCP modules, not only Angeo's.

@@ -29,6 +29,7 @@ class Aggregate
      */
     public function execute(): void
     {
+        $this->aggregator->markCronRun();
         if ($this->config->isEnabled()) {
             $this->aggregator->refreshRecent();
         }

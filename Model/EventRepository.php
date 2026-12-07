@@ -119,6 +119,19 @@ class EventRepository
     }
 
     /**
+     * Number of events stored at or after a time (unix time, UTC).
+     */
+    public function countSince(int $time): int
+    {
+        $connection = $this->resource->getConnection();
+        return (int) $connection->fetchOne(
+            $connection->select()
+                ->from($this->resource->getTableName(self::TABLE), [new Expression('COUNT(*)')])
+                ->where('created_at >= ?', gmdate('Y-m-d H:i:s', max(0, $time)))
+        );
+    }
+
+    /**
      * Delete events, and quote markers, older than the cutoff (unix time).
      */
     public function deleteOlderThan(int $cutoff): int

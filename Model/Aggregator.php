@@ -26,6 +26,9 @@ class Aggregator
     public const PATH_TABLE = 'angeo_agent_path_daily';
     public const FLAG_LAST_RUN = 'angeo_agent_activity_aggregated_at';
 
+    /** Flag: unix time the hourly cron job last started (a heartbeat). */
+    public const FLAG_CRON_RUN = 'angeo_agent_activity_cron_at';
+
     public function __construct(
         private readonly ResourceConnection $resource,
         private readonly FlagManager $flagManager,
@@ -137,6 +140,25 @@ class Aggregator
     public function lastRun(): ?int
     {
         $value = $this->flagManager->getFlagData(self::FLAG_LAST_RUN);
+        return is_numeric($value) ? (int) $value : null;
+    }
+
+    /**
+     * Record that the hourly cron job started. A manual Refresh updates
+     * lastRun() but not this, so the report can tell "cron stopped" apart
+     * from "someone pressed Refresh".
+     */
+    public function markCronRun(): void
+    {
+        $this->flagManager->saveFlag(self::FLAG_CRON_RUN, time());
+    }
+
+    /**
+     * Unix time the hourly cron job last started, or null.
+     */
+    public function lastCronRun(): ?int
+    {
+        $value = $this->flagManager->getFlagData(self::FLAG_CRON_RUN);
         return is_numeric($value) ? (int) $value : null;
     }
 

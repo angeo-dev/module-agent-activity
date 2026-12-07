@@ -76,6 +76,9 @@ class RecordOrder implements ObserverInterface
                 return;
             }
             [$channel, $identity] = $attribution;
+            if ($this->config->isIgnored($identity->name)) {
+                return;
+            }
             $this->events->add(
                 ['channel' => $channel, 'operation' => RequestClassifier::OPERATION_ORDER,
                     'ref' => (string) $order->getIncrementId()],

@@ -40,6 +40,12 @@ class Rules
     /** Fewer events than this are not reported as a pattern (errors, MCP funnel). */
     public const MIN_SAMPLE = 3;
 
+    /** Daily totals older than this (seconds) are out of date: the job runs every hour. */
+    public const STALE_AFTER = 7200;
+
+    /** No cron heartbeat for this long (seconds) means Magento cron does not run. */
+    public const CRON_SILENT_AFTER = 10800;
+
     /** AI categories: the ones an AEO store cares about. */
     private const AI_CATEGORIES = ['training', 'search', 'user_fetch', 'agent'];
 
@@ -53,6 +59,14 @@ class Rules
         $out = [];
         $totals = $facts['totals'] ?? [];
         $mcp = $facts['mcp'] ?? [];
+        $now = (int) ($facts['now'] ?? time());
+        $cronAt = isset($facts['freshness']['cron_at']) ? (int) $facts['freshness']['cron_at'] : null;
+        $cronRuns = $cronAt !== null && $now - $cronAt <= self::CRON_SILENT_AFTER;
+
+        $stale = self::staleFinding($facts['freshness'] ?? null, $now, $cronAt, $cronRuns);
+        if ($stale !== null) {
+            $out[] = $stale;
+        }
 
         if (($totals['spoofed'] ?? 0) > 0) {
             $out[] = self::finding(
@@ -83,11 +97,24 @@ class Rules
             $facts['unchecked_with_ranges'] ?? [],
             static fn (array $r): bool => $r['calls'] > 0
         ));
-        if ($missingLists !== []) {
+        if ($missingLists !== [] && !($facts['verify_ip'] ?? true)) {
+            $calls = array_sum(array_column($missingLists, 'calls'));
+            $out[] = self::finding(
+                'ip_check_off',
+                self::INFO,
+                'Bot IP check is off',
+                '%1 calls came from bots that publish their IP ranges (%2). Turn on "Check Bots Against Published '
+                . 'IP Ranges" to tell the real bots from fake ones.',
+                $calls,
+                [$calls, implode(', ', array_column($missingLists, 'agent'))]
+            );
+        } elseif ($missingLists !== []) {
             $calls = array_sum(array_column($missingLists, 'calls'));
             $status = $facts['ranges_status'] ?? null;
-            if (!is_array($status)) {
-                $last = 'The download never ran: cron is probably not running.';
+            if (!is_array($status) && $cronRuns) {
+                $last = 'The daily download (04:23 UTC) has not run yet.';
+            } elseif (!is_array($status)) {
+                $last = 'The download never ran: Magento cron does not run this module\'s jobs.';
             } elseif ((int) $status['failed'] > 0) {
                 $errors = is_array($status['errors'] ?? null) ? $status['errors'] : [];
                 $last = sprintf(
@@ -265,10 +292,11 @@ class Rules
                 '%1 calls (%2%) had URL parameters: layered navigation filters, sorting or tracking. These create '
                 . 'many copies of the same page. %3',
                 $queries,
-                [$queries, $share, $keys !== []
-                    ? 'Most used parameters: ' . implode(', ', $keys) . '. Block the filter ones in robots.txt '
-                        . '(Disallow: /*?*name=) or make them nofollow.'
-                    : 'Block filter parameters in robots.txt (Disallow: /*?*name=) or make them nofollow.'],
+                [$queries, $share, ($keys !== []
+                    ? 'Most used parameters: ' . implode(', ', $keys) . '. Block the filter ones in robots.txt, '
+                    : 'Block filter parameters in robots.txt, ')
+                    . 'two rules each (Disallow: /*?name= and Disallow: /*&name=). angeo/module-robots-txt-aeo '
+                    . '4.3+ does this for every layered navigation attribute (Crawl Hygiene).'],
                 $queries
             );
         }
@@ -350,6 +378,49 @@ class Rules
                 => (self::LEVEL_ORDER[$a['level']] <=> self::LEVEL_ORDER[$b['level']]) ?: ($b['weight'] <=> $a['weight'])
         );
         return $out;
+    }
+
+    /**
+     * "The report is out of date" when the daily totals lag behind the event log.
+     *
+     * @param mixed $freshness ['aggregated_at' => ?int, 'cron_at' => ?int, 'events_behind' => int]
+     * @param int $now unix time
+     * @param int|null $cronAt last cron heartbeat
+     * @param bool $cronRuns the heartbeat is recent
+     * @return array{code: string, level: string, title: string, detail: string, count: int,
+     *     weight: int, args: array<int, string|int>}|null
+     */
+    private static function staleFinding(mixed $freshness, int $now, ?int $cronAt, bool $cronRuns): ?array
+    {
+        if (!is_array($freshness)) {
+            return null;
+        }
+        $behind = (int) ($freshness['events_behind'] ?? 0);
+        $aggregatedAt = isset($freshness['aggregated_at']) ? (int) $freshness['aggregated_at'] : null;
+        if ($behind <= 0 || ($aggregatedAt !== null && $now - $aggregatedAt <= self::STALE_AFTER)) {
+            return null;
+        }
+        if ($cronRuns) {
+            $why = 'Magento cron runs, but the hourly update failed: look for Angeo_AgentActivity in '
+                . 'var/log/exception.log.';
+        } elseif ($cronAt !== null) {
+            $why = sprintf('Magento cron last ran this module\'s jobs at %s UTC.', gmdate('Y-m-d H:i', $cronAt));
+        } else {
+            $why = 'Magento cron has not run this module\'s jobs.';
+        }
+        return self::finding(
+            'report_stale',
+            self::CRITICAL,
+            'The report is out of date',
+            '%1 events since %2 are not in these numbers yet. %3 Press Refresh on this page or run '
+            . 'bin/magento angeo:agents:aggregate, and make sure Magento cron runs.',
+            $behind,
+            [
+                $behind,
+                $aggregatedAt !== null ? gmdate('Y-m-d H:i', $aggregatedAt) . ' UTC' : 'the start of tracking',
+                $why,
+            ]
+        );
     }
 
     /**

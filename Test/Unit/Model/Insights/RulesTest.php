@@ -157,6 +157,73 @@ class RulesTest extends TestCase
         }
 
         self::assertStringContainsString('climate (60), price (40)', $findings['query_urls'] ?? '');
+        self::assertStringContainsString('Disallow: /*?name= and Disallow: /*&name=', $findings['query_urls'] ?? '');
         self::assertStringContainsString('openai-search, anthropic-training', $findings['robots_redirect'] ?? '');
+    }
+
+    /**
+     * The demo store in December 2026: cron stopped on 20 November at 20:07
+     * UTC, so the daily totals missed 38,925 newer events.
+     */
+    public function testStaleReportComesFirstAndNamesTheCron(): void
+    {
+        $now = (int) strtotime('2026-12-07 10:28:06 UTC');
+        $stopped = (int) strtotime('2026-11-20 20:07:00 UTC');
+        $facts = $this->demoFacts();
+        $facts['now'] = $now;
+        $facts['freshness'] = ['aggregated_at' => $stopped, 'cron_at' => $stopped, 'events_behind' => 38925];
+
+        $findings = (new Rules())->evaluate($facts);
+        self::assertSame('report_stale', $findings[0]['code']);
+        self::assertSame(Rules::CRITICAL, $findings[0]['level']);
+        $detail = Rules::render($findings[0]['detail'], $findings[0]['args']);
+        self::assertStringContainsString('38925 events since 2026-11-20 20:07 UTC', $detail);
+        self::assertStringContainsString('last ran this module\'s jobs at 2026-11-20 20:07 UTC', $detail);
+    }
+
+    public function testFreshReportHasNoStaleFinding(): void
+    {
+        $now = (int) strtotime('2026-12-07 10:28:06 UTC');
+        $facts = $this->demoFacts();
+        $facts['now'] = $now;
+        $facts['freshness'] = ['aggregated_at' => $now - 1800, 'cron_at' => $now - 1800, 'events_behind' => 40];
+
+        self::assertArrayNotHasKey('report_stale', $this->codes($facts));
+    }
+
+    public function testCronRunsButTheUpdateFails(): void
+    {
+        $now = (int) strtotime('2026-12-07 10:28:06 UTC');
+        $facts = $this->demoFacts();
+        $facts['now'] = $now;
+        $facts['freshness'] = ['aggregated_at' => $now - 86400, 'cron_at' => $now - 600, 'events_behind' => 900];
+
+        $finding = (new Rules())->evaluate($facts)[0];
+        self::assertSame('report_stale', $finding['code']);
+        self::assertStringContainsString('hourly update failed', Rules::render($finding['detail'], $finding['args']));
+    }
+
+    public function testIpCheckOffIsANoteNotAWarning(): void
+    {
+        $facts = $this->demoFacts();
+        $facts['verify_ip'] = false;
+        $codes = $this->codes($facts);
+
+        self::assertSame(Rules::INFO, $codes['ip_check_off'] ?? null);
+        self::assertArrayNotHasKey('ip_lists_missing', $codes);
+    }
+
+    public function testIpListsNotDownloadedYetWhileCronRuns(): void
+    {
+        $now = (int) strtotime('2026-12-07 10:28:06 UTC');
+        $facts = $this->demoFacts();
+        $facts['now'] = $now;
+        $facts['freshness'] = ['aggregated_at' => $now - 600, 'cron_at' => $now - 600, 'events_behind' => 0];
+
+        $finding = array_values(array_filter(
+            (new Rules())->evaluate($facts),
+            static fn (array $f): bool => $f['code'] === 'ip_lists_missing'
+        ))[0];
+        self::assertStringContainsString('has not run yet', Rules::render($finding['detail'], $finding['args']));
     }
 }

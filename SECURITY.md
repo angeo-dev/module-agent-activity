@@ -25,6 +25,17 @@ is stored.
 **Never stored:** IP address, full user agent, request or response body,
 query string values, cookies, customer name, email or address.
 
+## MCP client names in the cache
+
+MCP clients up to protocol 2025-11-25 send their name only with
+`initialize`. To name the calls that follow, the client name, version and
+protocol are kept in the application cache for 30 minutes. The cache key is
+`hash_hmac('sha256', …)` with the deployment key (`EncryptorInterface::hash()`)
+over the `Mcp-Session-Id` header, or over the client IP and User-Agent when
+the server issues no session id. The cache entry holds only the product name
+the client sent; the key cannot be turned back into the address without the
+deployment key. Nothing of this is written to the database.
+
 ## IP check
 
 When *Check Bots Against Published IP Ranges* is on, the client address of a

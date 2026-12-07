@@ -50,6 +50,13 @@
                         <field id="enabled">1</field>
                     </depends>
                 </field>
+                <field id="ignore_agents" translate="label comment" type="textarea" sortOrder="50" showInDefault="1">
+                    <label>Do Not Record These Agents</label>
+                    <comment><![CDATA[Your own test tools and monitors, so they do not count as agent traffic. Names as in the report's <em>Agent</em> column, one per line or separated by commas. A name also covers longer names that start with it: <code>angeo-</code> covers <code>angeo-probe</code>. Applies to new events only.]]></comment>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
             </group>
             <group id="retention" translate="label" type="text" sortOrder="20" showInDefault="1">
                 <label>Data Retention</label>

@@ -15,12 +15,16 @@ use Magento\Framework\App\Config\ScopeConfigInterface;
  */
 class Config
 {
-    public const MODULE_VERSION = '1.1.0';
+    public const MODULE_VERSION = '1.5.0';
 
     private const PATH_ENABLED = 'angeo_agent_activity/general/enabled';
     private const PATH_LOG_CRAWLERS = 'angeo_agent_activity/general/log_crawlers';
     private const PATH_LOG_SEARCH_ENGINES = 'angeo_agent_activity/general/log_search_engines';
     private const PATH_VERIFY_IP = 'angeo_agent_activity/general/verify_ip';
+    private const PATH_IGNORE_AGENTS = 'angeo_agent_activity/general/ignore_agents';
+
+    /** At most this many names in "Do Not Record These Agents". */
+    private const MAX_IGNORED = 50;
     private const PATH_RAW_DAYS = 'angeo_agent_activity/retention/raw_days';
     private const PATH_DAILY_DAYS = 'angeo_agent_activity/retention/daily_days';
 
@@ -47,6 +51,34 @@ class Config
     public function verifyIp(): bool
     {
         return $this->scopeConfig->isSetFlag(self::PATH_VERIFY_IP);
+    }
+
+    /**
+     * Agent names not to record, lower case. Each entry matches as a prefix:
+     * "angeo-" covers "angeo-probe" and "angeo-agentic-scan".
+     *
+     * @return array<int, string>
+     */
+    public function ignoredAgents(): array
+    {
+        $value = strtolower((string) $this->scopeConfig->getValue(self::PATH_IGNORE_AGENTS));
+        $names = preg_split('/[\s,;]+/', $value, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $names = array_map(static fn (string $name): string => mb_substr($name, 0, 64), $names);
+        return array_slice(array_values(array_unique($names)), 0, self::MAX_IGNORED);
+    }
+
+    /**
+     * Whether an agent name is on the "Do Not Record These Agents" list.
+     */
+    public function isIgnored(string $agent): bool
+    {
+        $agent = strtolower($agent);
+        foreach ($this->ignoredAgents() as $prefix) {
+            if (str_starts_with($agent, $prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

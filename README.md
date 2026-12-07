@@ -146,6 +146,7 @@ after install, press **Refresh now** in the report.
 | Log AI Crawler and Agent Page Visits | Yes | Storefront pages fetched by AI crawlers and agents |
 | Also Log Googlebot and Bingbot | No | Classic search engines would dominate the numbers |
 | Check Bots Against Published IP Ranges | Yes | Verified / spoofed marks |
+| Do Not Record These Agents | (empty) | Your own test tools and monitors, e.g. `claude-code, angeo-`. A name also covers longer names that start with it |
 | Keep Single Events (days) | 90 | The event log |
 | Keep Daily Totals (days) | 730 | What the report reads |
 
@@ -155,6 +156,13 @@ No IP address, no full user agent, no request body, no query string
 values (only parameter names), no customer data. An agent is a short name (`chatgpt-user`) or the host of its
 UCP platform profile. See [SECURITY.md](SECURITY.md) for exactly what is
 stored.
+
+Older MCP clients (protocol up to 2025-11-25) send their name only with
+`initialize`. To name the calls that follow, the module keeps the client
+name in the application cache for 30 minutes. The cache key is an HMAC
+(with the deployment key) of the `Mcp-Session-Id` header or, when the
+server sends no session id, of the client IP and User-Agent. The cache
+holds neither in readable form, and none of it reaches the database.
 
 ## How it works
 
@@ -171,6 +179,14 @@ admin report ──▶ reads the daily totals
 
 Ordinary shoppers cost a few header reads. Each agent request costs one
 INSERT. The report never scans the event log.
+
+## When the report looks empty or old
+
+The report reads daily totals that cron rebuilds every hour. If Magento
+cron stops, new events are still logged, but the report stops at the last
+run. Since 1.5.0 the report then shows **The report is out of date** at the
+top, with the number of missing events and when cron last ran. Press
+**Refresh now** or run `bin/magento angeo:agents:aggregate`, then fix cron.
 
 ## Good to know
 
@@ -198,6 +214,10 @@ INSERT. The report never scans the event log.
 
 Magento Open Source, Mage-OS or Adobe Commerce 2.4.6 – 2.4.9, PHP 8.1 – 8.5.
 Luma and Hyvä storefronts (the module has no storefront code).
+
+On Mage-OS 4.0 it also counts the AI features that ship with it: `/llms.txt`,
+`/llms-full.txt` and `/llms.jsonl` from `mage-os/module-aeo`, and the UCP
+profile at `/.well-known/ucp`.
 
 ## License
 

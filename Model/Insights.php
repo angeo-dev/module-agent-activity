@@ -26,7 +26,9 @@ class Insights
         private readonly Catalog $catalog,
         private readonly RangeStore $rangeStore,
         private readonly Rules $rules,
-        private readonly RangeRefresher $rangeRefresher
+        private readonly RangeRefresher $rangeRefresher,
+        private readonly Aggregator $aggregator,
+        private readonly Config $config
     ) {
     }
 
@@ -102,7 +104,20 @@ class Insights
             ? (int) floor((strtotime(gmdate('Y-m-d')) - strtotime($first)) / 86400) + 1
             : 0;
 
+        $now = time();
+        $aggregatedAt = $this->aggregator->lastRun();
+        $behind = $aggregatedAt === null || $now - $aggregatedAt > Rules::STALE_AFTER
+            ? $this->events->countSince($aggregatedAt ?? 0)
+            : 0;
+
         return [
+            'now'                   => $now,
+            'freshness'             => [
+                'aggregated_at' => $aggregatedAt,
+                'cron_at'       => $this->aggregator->lastCronRun(),
+                'events_behind' => $behind,
+            ],
+            'verify_ip'             => $this->config->verifyIp(),
             'totals'                => $totals,
             'mcp'                   => $this->report->mcpFunnel($filter),
             'mcp_unnamed_calls'     => $unnamed,
